@@ -18,11 +18,17 @@ const makeVariant = (overrides: Partial<ModVariantRow> = {}): ModVariantRow => (
   ...overrides,
 });
 
-/** Build a minimal single-variant group; `isOrphan` and `updatedAt` shortcut
- *  the common cases without hand-building a variant + state each time. */
+/** Build a minimal single-variant group; `isOrphan`, `updatedAt` and
+ *  `downloadCount` shortcut the common cases without hand-building a variant +
+ *  state each time. */
 const makeGroup = (
   name: string,
-  options: { isOrphan?: boolean; updatedAt?: string; variants?: ModVariantRow[] } = {},
+  options: {
+    isOrphan?: boolean;
+    updatedAt?: string;
+    downloadCount?: number;
+    variants?: ModVariantRow[];
+  } = {},
 ): ModGroupRow => ({
   groupId: name,
   name,
@@ -40,6 +46,7 @@ const makeGroup = (
         isUpdateAvailable: false,
       },
       updatedAt: options.isOrphan ? undefined : (options.updatedAt ?? '2026-01-01T00:00:00.000Z'),
+      downloadCount: options.isOrphan ? undefined : (options.downloadCount ?? 0),
     }),
   ],
 });
@@ -189,5 +196,101 @@ describe('sortModGroups', () => {
       makeGroup('Older', { updatedAt: '2026-02-01T00:00:00.000Z' }),
     ];
     expect(namesInOrder(sortModGroups(groups, 'updatedAt', 'desc'))).toEqual(['Mixed', 'Older']);
+  });
+
+  describe('popularity', () => {
+    it('sorts (popularity, desc) most-downloaded first with orphans pinned last', () => {
+      const groups = [
+        makeGroup('Low', { downloadCount: 5 }),
+        makeGroup('Orphan', { isOrphan: true }),
+        makeGroup('High', { downloadCount: 500 }),
+        makeGroup('Mid', { downloadCount: 50 }),
+      ];
+      expect(namesInOrder(sortModGroups(groups, 'popularity', 'desc'))).toEqual([
+        'High',
+        'Mid',
+        'Low',
+        'Orphan',
+      ]);
+    });
+
+    it('reverses on (popularity, asc) but keeps orphans last and alphabetical', () => {
+      const groups = [
+        makeGroup('High', { downloadCount: 500 }),
+        makeGroup('Orphan B', { isOrphan: true }),
+        makeGroup('Low', { downloadCount: 5 }),
+        makeGroup('Orphan A', { isOrphan: true }),
+      ];
+      expect(namesInOrder(sortModGroups(groups, 'popularity', 'asc'))).toEqual([
+        'Low',
+        'High',
+        'Orphan A',
+        'Orphan B',
+      ]);
+    });
+
+    it('ranks a multi-variant group by the sum of its variant counts', () => {
+      const groups = [
+        makeGroup('Single', { downloadCount: 60 }),
+        makeGroup('Multi', {
+          variants: [
+            makeVariant({ modId: 'v1', downloadCount: 30 }),
+            makeVariant({ modId: 'v2', downloadCount: 40 }),
+          ],
+        }),
+      ];
+      expect(namesInOrder(sortModGroups(groups, 'popularity', 'desc'))).toEqual([
+        'Multi',
+        'Single',
+      ]);
+    });
+
+    it('breaks equal counts alphabetically in both directions', () => {
+      const groups = [
+        makeGroup('Charlie', { downloadCount: 10 }),
+        makeGroup('Alpha', { downloadCount: 10 }),
+        makeGroup('Bravo', { downloadCount: 10 }),
+      ];
+      expect(namesInOrder(sortModGroups(groups, 'popularity', 'asc'))).toEqual([
+        'Alpha',
+        'Bravo',
+        'Charlie',
+      ]);
+      expect(namesInOrder(sortModGroups(groups, 'popularity', 'desc'))).toEqual([
+        'Alpha',
+        'Bravo',
+        'Charlie',
+      ]);
+    });
+
+    it('sorts a zero count as a real value rather than pinning it', () => {
+      const groups = [
+        makeGroup('Orphan', { isOrphan: true }),
+        makeGroup('Some', { downloadCount: 3 }),
+        makeGroup('Zero', { downloadCount: 0 }),
+      ];
+      expect(namesInOrder(sortModGroups(groups, 'popularity', 'asc'))).toEqual([
+        'Zero',
+        'Some',
+        'Orphan',
+      ]);
+    });
+
+    it('pins a non-orphan group with no downloadCount under popularity, but not under name', () => {
+      const noCount = makeGroup('No Count', {
+        variants: [makeVariant({ modId: 'nc' })],
+      });
+      const withCount = makeGroup('Zed Has Count', { downloadCount: 1 });
+      const groups = [noCount, withCount];
+
+      expect(namesInOrder(sortModGroups(groups, 'popularity', 'desc'))).toEqual([
+        'Zed Has Count',
+        'No Count',
+      ]);
+      expect(namesInOrder(sortModGroups(groups, 'name', 'asc'))).toEqual([
+        'No Count',
+        'Zed Has Count',
+      ]);
+    });
   });
 });

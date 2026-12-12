@@ -8,7 +8,7 @@
 import { isOrphanGroup, type ModGroupRow } from './modList';
 
 /** The fields the mod list can be sorted by. */
-export const SORT_BY_VALUES = ['name', 'updatedAt'] as const;
+export const SORT_BY_VALUES = ['name', 'updatedAt', 'popularity'] as const;
 export type SortBy = (typeof SORT_BY_VALUES)[number];
 
 /** Sort direction; applies independently of `SortBy`. */
@@ -42,18 +42,54 @@ const groupUpdatedAt = (group: ModGroupRow): number | null => {
   return latest;
 };
 
+/**
+ * A group's popularity for the `popularity` sort: the sum of `downloadCount`
+ * across its variants, so a mod split into variants ranks by its combined
+ * total. `null` if no variant carries a count (e.g. an orphan). A count of `0`
+ * is a real value and is summed, not skipped.
+ */
+const groupDownloadCount = (group: ModGroupRow): number | null => {
+  let total: number | null = null;
+  for (const variant of group.variants) {
+    if (variant.downloadCount === undefined) continue;
+    total = (total ?? 0) + variant.downloadCount;
+  }
+  return total;
+};
+
+/**
+ * The numeric key a group sorts on under `sortBy`, or `null` when it has none
+ * (which pins it to the bottom). `name` sorts on the name itself, so it yields
+ * a constant and never pins.
+ */
+const numericSortKey = (group: ModGroupRow, sortBy: SortBy): number | null => {
+  switch (sortBy) {
+    case 'name':
+      return 0;
+    case 'updatedAt':
+      return groupUpdatedAt(group);
+    case 'popularity':
+      return groupDownloadCount(group);
+    default: {
+      const unhandled: never = sortBy;
+      throw new Error(`Unhandled sort key: ${String(unhandled)}`);
+    }
+  }
+};
+
 /** A group paired with the keys its position depends on, computed once. */
 type DecoratedGroup = {
   group: ModGroupRow;
   isPinned: boolean;
-  timestamp: number;
+  key: number;
 };
 
 /**
- * Order groups for display. Orphans — and, under `updatedAt`, any group with no
- * usable timestamp — are pinned to the bottom, alphabetical among themselves and
- * never reversed by `direction`. Equal sort keys break alphabetically, also
- * unreversed, so a batch of same-instant repacks always reads A-Z.
+ * Order groups for display. Orphans — and, under a numeric sort (`updatedAt`,
+ * `popularity`), any group with no usable key — are pinned to the bottom,
+ * alphabetical among themselves and never reversed by `direction`. Equal sort
+ * keys break alphabetically, also unreversed, so a batch of same-instant
+ * repacks or same-count mods always reads A-Z.
  *
  * Sort keys are computed once per group rather than per comparison, so a
  * timestamp is parsed once instead of O(n log n) times.
@@ -66,11 +102,11 @@ export const sortModGroups = (
   const sign = direction === 'asc' ? 1 : -1;
 
   const decorated: DecoratedGroup[] = groups.map((group) => {
-    const updatedAt = sortBy === 'updatedAt' ? groupUpdatedAt(group) : null;
+    const key = numericSortKey(group, sortBy);
     return {
       group,
-      isPinned: isOrphanGroup(group) || (sortBy === 'updatedAt' && updatedAt === null),
-      timestamp: updatedAt ?? 0,
+      isPinned: isOrphanGroup(group) || key === null,
+      key: key ?? 0,
     };
   });
 
@@ -78,7 +114,7 @@ export const sortModGroups = (
     if (a.isPinned !== b.isPinned) return Number(a.isPinned) - Number(b.isPinned);
     const byName = a.group.name.localeCompare(b.group.name);
     if (a.isPinned) return byName;
-    const delta = sortBy === 'name' ? byName : a.timestamp - b.timestamp;
+    const delta = sortBy === 'name' ? byName : a.key - b.key;
     return delta === 0 ? byName : sign * delta;
   });
 
