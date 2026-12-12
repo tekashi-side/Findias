@@ -107,13 +107,13 @@ const ModRow: FC<ModRowProps> = ({ mod }) => {
 - When you need a new shadcn/ui primitive, **add it via the CLI** rather than
   hand-writing it:
 
-```bash
-npx shadcn@latest add <name>
-```
+  ```bash
+  npx shadcn@latest add <name>
+  ```
 
-This keeps generated components faithful to the configured style and
-`components.json` aliases. Only hand-edit a component _after_ the CLI has
-generated it.
+  This keeps generated components faithful to the configured style and
+  `components.json` aliases. Only hand-edit a component _after_ the CLI has
+  generated it.
 
 ### CSS / layout
 
@@ -217,8 +217,8 @@ or gets clobbered by — the source of truth. Treat them as generated, not hand-
 
 ### The rule
 
-**Before editing ANY file under `src/renderer/components/ui/**`, STOP and ask me
-first.\*\* In the same message, tell me:
+**Before editing ANY file under `src/renderer/components/ui/`, STOP and ask me
+first.** In the same message, tell me:
 
 1. Which primitive(s) you want to change and the exact diff.
 2. Why the change is necessary.
