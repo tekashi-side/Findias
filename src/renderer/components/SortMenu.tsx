@@ -1,5 +1,7 @@
 import type { FC } from 'react';
 import {
+  ArrowDown01,
+  ArrowDown10,
   ArrowDownAZ,
   ArrowDownWideNarrow,
   ArrowDownZA,
@@ -46,7 +48,7 @@ type SortOption = {
  * its own directions — so a new sort key is one entry here and nothing else.
  * Mirrors the `TAB_ITEMS` pattern in {@link ModTabs}.
  */
-const SORT_OPTIONS: readonly [SortOption, SortOption] = [
+const SORT_OPTIONS: readonly [SortOption, ...SortOption[]] = [
   {
     value: 'name',
     label: 'Name',
@@ -61,6 +63,14 @@ const SORT_OPTIONS: readonly [SortOption, SortOption] = [
     directions: [
       { value: 'desc', label: 'Newest', icon: ArrowDownWideNarrow },
       { value: 'asc', label: 'Oldest', icon: ArrowUpNarrowWide },
+    ],
+  },
+  {
+    value: 'popularity',
+    label: 'Popularity',
+    directions: [
+      { value: 'desc', label: 'Most downloaded', icon: ArrowDown10 },
+      { value: 'asc', label: 'Least downloaded', icon: ArrowDown01 },
     ],
   },
 ];
