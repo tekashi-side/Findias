@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.31.0](https://github.com/tekashi-side/Findias/compare/v1.30.2...v1.31.0) (2026-12-12)
+
+
+### Features
+
+* add popularity sort by total download count ([90aa9b7](https://github.com/tekashi-side/Findias/commit/90aa9b765d8cda0ab2d6258c702023b7140387fb))
+
 ## [1.30.2](https://github.com/tekashi-side/Findias/compare/v1.30.1...v1.30.2) (2026-08-29)
 
 
