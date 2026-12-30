@@ -36,10 +36,11 @@ if (!app.isPackaged) {
   app.setPath('userData', join(app.getPath('appData'), 'findias-dev'));
 }
 
-// Initialize error reporting as early as possible, but only after userData is set
-// (Sentry caches scope/offline events there). No-op unless packaged or opted in
-// via VITE_FINDIAS_SENTRY_DEV=1. The renderer routes its events through this process.
-initTelemetry();
+// Allow only one running Findias. Two instances would run two electron-updater
+// downloads into the same `findias-updater\pending` cache and clobber each
+// other's files (FINDIAS-1D/1E). The lock is keyed off userData, so it must come
+// after the dev override above (which also lets dev run beside the installed app).
+const hasSingleInstanceLock = app.requestSingleInstanceLock();
 
 /** Dev-only window icon; packaged Windows builds use the exe's embedded icon. */
 const getWindowIconPath = (): string | undefined => {
@@ -113,19 +114,37 @@ const createWindow = (): void => {
   }
 };
 
-void app.whenReady().then(() => {
-  Menu.setApplicationMenu(buildAppMenu());
-  registerIpcHandlers();
-  createWindow();
+// Electron's documented single-instance pattern: a second launch quits, and the
+// running instance brings its window to the front via 'second-instance'.
+if (!hasSingleInstanceLock) {
+  app.quit();
+} else {
+  // Initialize error reporting as early as possible, but only after userData is set
+  // (Sentry caches scope/offline events there). No-op unless packaged or opted in
+  // via VITE_FINDIAS_SENTRY_DEV=1. The renderer routes its events through this process.
+  initTelemetry();
 
-  // Check the Findias releases feed once on launch (no-op in dev/unpackaged).
-  initUpdater(() => BrowserWindow.getAllWindows()[0] ?? null);
-
-  app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+  app.on('second-instance', () => {
+    const window = BrowserWindow.getAllWindows()[0];
+    if (!window) return;
+    if (window.isMinimized()) window.restore();
+    window.focus();
   });
-});
 
-app.on('window-all-closed', () => {
-  if (process.platform !== 'darwin') app.quit();
-});
+  void app.whenReady().then(() => {
+    Menu.setApplicationMenu(buildAppMenu());
+    registerIpcHandlers();
+    createWindow();
+
+    // Check the Findias releases feed once on launch (no-op in dev/unpackaged).
+    initUpdater(() => BrowserWindow.getAllWindows()[0] ?? null);
+
+    app.on('activate', () => {
+      if (BrowserWindow.getAllWindows().length === 0) createWindow();
+    });
+  });
+
+  app.on('window-all-closed', () => {
+    if (process.platform !== 'darwin') app.quit();
+  });
+}
