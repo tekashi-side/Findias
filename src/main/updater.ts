@@ -7,26 +7,19 @@ import { reportError } from './telemetry';
 
 const { autoUpdater } = electronUpdater;
 
-/** The slice of a BrowserWindow the updater needs to forward status events. */
 type UpdateStatusTarget = Pick<BrowserWindow, 'isDestroyed'> & {
   webContents: Pick<BrowserWindow['webContents'], 'send'>;
 };
 type GetWindow = () => UpdateStatusTarget | null;
 
-/**
- * Transient connectivity failures (offline, DNS, timeouts, resets). Expected on
- * a background check and not actionable, so they aren't reported.
- */
 const NETWORK_ERROR_PATTERN =
   /net::ERR_|ETIMEDOUT|ESOCKETTIMEDOUT|ECONNRESET|ECONNREFUSED|ECONNABORTED|ENOTFOUND|EAI_AGAIN|ENETUNREACH|EHOSTUNREACH|socket hang up/i;
 
-/** Whether an updater error is a transient network failure rather than a real bug. */
 export const isNetworkError = (error: unknown): boolean => {
   const message = error instanceof Error ? error.message : String(error);
   return NETWORK_ERROR_PATTERN.test(message);
 };
 
-/** No-op for promise rejections the 'error' listener has already handled. */
 const ignoreHandledError = (): void => undefined;
 
 /** Forward an update event to the renderer, if a live window exists. */
@@ -64,15 +57,10 @@ export const initUpdater = (getWindow: GetWindow): void => {
   );
   autoUpdater.on('error', (error) => {
     emit(getWindow, { state: 'error', message: error?.message ?? 'Update failed.' });
-    // Report real failures (e.g. a broken download) so they stay visible, but
-    // not transient network errors, which every offline launch would produce.
     if (!isNetworkError(error)) reportError(error, { tags: { source: 'updater' } });
   });
 
-  // The 'error' listener above already handles both check and download
-  // failures. Catch the promises too, or each failure is also recorded as an
-  // unhandled rejection: checkForUpdates() rejects when the check fails, and the
-  // auto-download's promise rejects when the download fails.
+  // The 'error' listener handles failures; catching here just avoids unhandled rejections.
   autoUpdater
     .checkForUpdates()
     .then((result) => result?.downloadPromise?.catch(ignoreHandledError))

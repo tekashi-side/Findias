@@ -19,14 +19,11 @@ vi.mock('./telemetry', () => ({ reportError: reportErrorMock }));
 import { IpcChannels } from '../shared/api';
 import { initUpdater, isNetworkError } from './updater';
 
-// A minimal stand-in for the BrowserWindow the updater forwards events to.
 const window = { isDestroyed: (): boolean => false, webContents: { send: sendMock } };
 const getWindow = (): typeof window => window;
 
-/** Let the updater's promise chain settle. */
 const flushPromises = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
 
-/** The handler registered for an autoUpdater event, failing if absent. */
 const listenerFor = (eventName: string): ((...args: unknown[]) => void) => {
   const registration = autoUpdaterMock.on.mock.calls.find(([name]) => name === eventName);
   expect(registration).toBeDefined();
@@ -75,8 +72,7 @@ describe('initUpdater', () => {
     expect(autoUpdaterMock.checkForUpdates).toHaveBeenCalledTimes(1);
   });
 
-  // Vitest fails the run on an unhandled rejection, so these pass only if the
-  // rejected promises are caught.
+  // Vitest fails on unhandled rejections, so these pass only if the promises are caught.
   it('catches a failed check', async () => {
     autoUpdaterMock.checkForUpdates.mockRejectedValue(new Error('net::ERR_CONNECTION_TIMED_OUT'));
 

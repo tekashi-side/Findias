@@ -59,8 +59,7 @@ jobs:
   # upload it (plus the electron-updater metadata) to that release. Runs on
   # windows-latest because electron-builder targets NSIS. We build with
   # `--publish never` (electron-builder still emits latest.yml) and upload via
-  # gh, so release-please stays the sole owner of the release. The release is
-  # still a draft at this point; the `publish` job makes it public afterwards.
+  # gh, so release-please stays the sole owner of the release. It's still a draft here.
   build:
     needs: release-please
     if: ${{ needs.release-please.outputs.release_created == 'true' }}
@@ -101,19 +100,8 @@ jobs:
           gh release upload "${{ needs.release-please.outputs.tag_name }}" \
             dist/*.exe dist/latest.yml dist/*.blockmap --clobber
 
-  # Last: publish the release. release-please creates it as a draft
-  # (`"draft": true` in release-please-config.json, with `force-tag-creation` so
-  # the tag still exists for the next release PR), and drafts are invisible to
-  # electron-updater's public releases feed. Publishing only after `build` has
-  # uploaded latest.yml + installer + blockmap closes the window where users saw
-  # a release with no latest.yml (FINDIAS-1C). If this job fails, the release
-  # stays a draft with its assets intact; re-run the job to publish it.
-  #
-  # The `prerelease` flag is applied in the same edit as publishing, so a
-  # labeled release never appears briefly as a full release. Uses --repo, so gh
-  # needs no checkout/git context. GITHUB_TOKEN already has contents + PR write
-  # from the top-level permissions block, and github.sha is the release PR's
-  # merge commit, which resolves back to that PR and its labels.
+  # Publish the draft only after `build` uploads its assets, so clients never see a
+  # release without latest.yml. Marks it prerelease if the release PR was labeled.
   publish:
     needs: [release-please, build]
     if: ${{ needs.release-please.outputs.release_created == 'true' }}

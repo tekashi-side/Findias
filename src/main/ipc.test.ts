@@ -45,8 +45,7 @@ vi.mock('./updater', () => ({ quitAndInstallUpdate: vi.fn() }));
 vi.mock('./providers/manifestCatalog', () => ({
   createManifestCatalogProvider: () => ({ getCatalog: getCatalogMock }),
 }));
-// The install pipeline's collaborators touch the network/filesystem; stub them so
-// the installOrUpdate handler's progress wiring can be tested in isolation.
+// Stub the install pipeline so only the handler's progress wiring is tested.
 vi.mock('./modInstaller', () => ({ installOrUpdateMod: installOrUpdateModMock }));
 vi.mock('./modStore', () => ({ createPackageModStore: vi.fn() }));
 vi.mock('./providers/packageFolder', () => ({
@@ -371,7 +370,6 @@ describe('installOrUpdate IPC handler', () => {
       metadata: {},
       groups: [{ isMutuallyExclusive: false, variants: [variant] }],
     });
-    // Simulate the downloader reporting progress mid-download.
     installOrUpdateModMock.mockImplementation(
       async (params: { onProgress?: (receivedBytes: number) => void }) => {
         params.onProgress?.(42);
