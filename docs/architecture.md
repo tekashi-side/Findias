@@ -203,11 +203,15 @@ existing window and exits, so two updaters never share the
 `findias-updater\pending` download cache.
 
 Publish flow: **release-please owns the release**; electron-builder only builds.
-The Windows job runs `electron-builder --win --publish never` (which still emits
-`latest.yml` because the `publish` config is present) and then `gh release
-upload`s the `.exe`, `latest.yml`, and `.blockmap` onto the release-please tag.
-This mirrors the Uiscias asset-upload pattern and avoids electron-builder's own
-publisher competing with release-please for release ownership.
+release-please creates the release as a **draft** (with `force-tag-creation`, so
+the tag exists for the next release PR). The Windows job runs `electron-builder
+--win --publish never` (which still emits `latest.yml` because the `publish`
+config is present) and then `gh release upload`s the `.exe`, `latest.yml`, and
+`.blockmap` onto the draft. A final `publish` job then publishes it (applying
+the `prerelease` label if present), so clients never see a release whose
+`latest.yml` hasn't been uploaded yet. This mirrors the Uiscias asset-upload
+pattern and avoids electron-builder's own publisher competing with
+release-please for release ownership.
 
 Notes and caveats:
 
