@@ -36,11 +36,8 @@ if (!app.isPackaged) {
   app.setPath('userData', join(app.getPath('appData'), 'findias-dev'));
 }
 
-// Allow only one running Findias. Two instances would run two electron-updater
-// downloads into the same `findias-updater\pending` cache and clobber each
-// other's files (FINDIAS-1D/1E). The lock is keyed off userData, so it must come
-// after the dev override above (which also lets dev run beside the installed app).
-const hasSingleInstanceLock = app.requestSingleInstanceLock();
+// False when Findias is already running. Must come after the userData override above.
+const isPrimaryInstance = app.requestSingleInstanceLock();
 
 /** Dev-only window icon; packaged Windows builds use the exe's embedded icon. */
 const getWindowIconPath = (): string | undefined => {
@@ -114,16 +111,13 @@ const createWindow = (): void => {
   }
 };
 
-// Electron's documented single-instance pattern: a second launch quits, and the
-// running instance brings its window to the front via 'second-instance'.
-if (!hasSingleInstanceLock) {
-  app.quit();
-} else {
+if (isPrimaryInstance) {
   // Initialize error reporting as early as possible, but only after userData is set
   // (Sentry caches scope/offline events there). No-op unless packaged or opted in
   // via VITE_FINDIAS_SENTRY_DEV=1. The renderer routes its events through this process.
   initTelemetry();
 
+  // Someone launched Findias again: bring this window to the front.
   app.on('second-instance', () => {
     const window = BrowserWindow.getAllWindows()[0];
     if (!window) return;
@@ -147,4 +141,7 @@ if (!hasSingleInstanceLock) {
   app.on('window-all-closed', () => {
     if (process.platform !== 'darwin') app.quit();
   });
+} else {
+  // Findias is already running; it focuses its own window, so this copy just exits.
+  app.quit();
 }
