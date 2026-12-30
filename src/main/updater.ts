@@ -12,13 +12,9 @@ type UpdateStatusTarget = Pick<BrowserWindow, 'isDestroyed'> & {
 };
 type GetWindow = () => UpdateStatusTarget | null;
 
-const NETWORK_ERROR_PATTERN =
-  /net::ERR_|ETIMEDOUT|ESOCKETTIMEDOUT|ECONNRESET|ECONNREFUSED|ECONNABORTED|ENOTFOUND|EAI_AGAIN|ENETUNREACH|EHOSTUNREACH|socket hang up/i;
-
-export const isNetworkError = (error: unknown): boolean => {
-  const message = error instanceof Error ? error.message : String(error);
-  return NETWORK_ERROR_PATTERN.test(message);
-};
+// electron-updater makes requests through Chromium, whose network errors all start with `net::ERR_`.
+export const isNetworkError = (error: unknown): boolean =>
+  error instanceof Error && error.message.includes('net::ERR_');
 
 const ignoreHandledError = (): void => undefined;
 

@@ -39,9 +39,7 @@ describe('isNetworkError', () => {
   it.each([
     'net::ERR_CONNECTION_TIMED_OUT',
     'net::ERR_INTERNET_DISCONNECTED',
-    'connect ETIMEDOUT 140.82.112.3:443',
-    'getaddrinfo ENOTFOUND github.com',
-    'socket hang up',
+    'net::ERR_NAME_NOT_RESOLVED',
   ])('treats %s as a network error', (message) => {
     expect(isNetworkError(new Error(message))).toBe(true);
   });
@@ -51,6 +49,10 @@ describe('isNetworkError', () => {
     'Cannot find latest.yml in the latest release artifacts: HttpError: 404',
   ])('treats %s as a real failure', (message) => {
     expect(isNetworkError(new Error(message))).toBe(false);
+  });
+
+  it('treats a non-Error value as a real failure', () => {
+    expect(isNetworkError('net::ERR_CONNECTION_TIMED_OUT')).toBe(false);
   });
 });
 
