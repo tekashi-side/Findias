@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.31.1](https://github.com/tekashi-side/Findias/compare/v1.31.0...v1.31.1) (2027-01-02)
+
+
+### Fixes
+
+* add a single-instance lock and catch updater rejections ([404ca99](https://github.com/tekashi-side/Findias/commit/404ca99d2f2238c89e264d1cc5425da5a1f304ea))
+* skip mod download progress when the window is destroyed ([d48a399](https://github.com/tekashi-side/Findias/commit/d48a399d5a8a7e562cf635c00d761890ef199b1a))
+
 ## [1.31.0](https://github.com/tekashi-side/Findias/compare/v1.30.2...v1.31.0) (2026-12-12)
 
 
