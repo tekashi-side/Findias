@@ -17,6 +17,8 @@ const {
   validateGameRootMock,
   resolveGamePathsMock,
   detectDefaultGameRootsMock,
+  getCatalogMock,
+  installOrUpdateModMock,
 } = vi.hoisted(() => ({
   loadSettingsMock: vi.fn(),
   saveSettingsMock: vi.fn(),
@@ -29,6 +31,8 @@ const {
   validateGameRootMock: vi.fn(),
   resolveGamePathsMock: vi.fn(),
   detectDefaultGameRootsMock: vi.fn(),
+  getCatalogMock: vi.fn(),
+  installOrUpdateModMock: vi.fn(),
 }));
 
 vi.mock('electron', () => ({
@@ -39,7 +43,17 @@ vi.mock('electron', () => ({
 }));
 vi.mock('./updater', () => ({ quitAndInstallUpdate: vi.fn() }));
 vi.mock('./providers/manifestCatalog', () => ({
-  createManifestCatalogProvider: () => ({ getCatalog: vi.fn() }),
+  createManifestCatalogProvider: () => ({ getCatalog: getCatalogMock }),
+}));
+// Stub the install pipeline so only the handler's progress wiring is tested.
+vi.mock('./modInstaller', () => ({ installOrUpdateMod: installOrUpdateModMock }));
+vi.mock('./modStore', () => ({ createPackageModStore: vi.fn() }));
+vi.mock('./providers/packageFolder', () => ({
+  createPackageFolderProvider: () => ({ list: vi.fn().mockResolvedValue([]) }),
+}));
+vi.mock('./modResolver', () => ({
+  catalogModIds: vi.fn(),
+  resolveModList: () => ({ groups: [], metadata: {} }),
 }));
 vi.mock('./settingsStore', () => ({
   loadSettings: loadSettingsMock,
@@ -333,5 +347,62 @@ describe('detectGameFolders IPC handler', () => {
     const result = await invokeHandlerFor(IpcChannels.detectGameFolders)({});
 
     expect(result).toEqual({ found: [] });
+  });
+});
+
+describe('installOrUpdate IPC handler', () => {
+  const variant = { modId: 'cool-mod', size: 100 };
+
+  beforeEach(() => {
+    loadSettingsMock.mockResolvedValue({
+      gameRootPath: 'C:\\game\\appdata',
+      shouldIncludePrereleases: false,
+    });
+    isFeatureEnabledMock.mockReturnValue(false);
+    validateGameRootMock.mockResolvedValue({ isOk: true });
+    resolveGamePathsMock.mockReturnValue({
+      root: 'C:\\game\\appdata',
+      packageDir: 'C:\\game\\appdata\\package',
+      disabledDir: 'C:\\game\\appdata\\package\\disabled',
+      archivedDir: 'C:\\game\\appdata\\package\\archived',
+    });
+    getCatalogMock.mockResolvedValue({
+      metadata: {},
+      groups: [{ isMutuallyExclusive: false, variants: [variant] }],
+    });
+    installOrUpdateModMock.mockImplementation(
+      async (params: { onProgress?: (receivedBytes: number) => void }) => {
+        params.onProgress?.(42);
+      },
+    );
+  });
+
+  it('streams download progress to a live renderer', async () => {
+    const sender = { isDestroyed: vi.fn(() => false), send: vi.fn() };
+
+    registerIpcHandlers();
+    await invokeHandlerFor(IpcChannels.installOrUpdate)({ sender }, 'cool-mod');
+
+    expect(sender.send).toHaveBeenCalledWith(IpcChannels.downloadProgress, {
+      modId: 'cool-mod',
+      receivedBytes: 42,
+      totalBytes: 100,
+    });
+  });
+
+  it('skips progress and still completes the install when the window is destroyed', async () => {
+    const sender = {
+      isDestroyed: vi.fn(() => true),
+      send: vi.fn(() => {
+        throw new TypeError('Object has been destroyed');
+      }),
+    };
+
+    registerIpcHandlers();
+    const result = await invokeHandlerFor(IpcChannels.installOrUpdate)({ sender }, 'cool-mod');
+
+    expect(sender.send).not.toHaveBeenCalled();
+    expect(reportErrorMock).not.toHaveBeenCalled();
+    expect(result).toMatchObject({ catalog: { isAvailable: true } });
   });
 });

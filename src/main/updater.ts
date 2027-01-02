@@ -3,10 +3,20 @@ import { app, type BrowserWindow } from 'electron';
 // electron-vite (Rollup) interop resolves `autoUpdater` correctly.
 import electronUpdater from 'electron-updater';
 import { IpcChannels, type UpdateStatus } from '../shared/api';
+import { reportError } from './telemetry';
 
 const { autoUpdater } = electronUpdater;
 
-type GetWindow = () => BrowserWindow | null;
+type UpdateStatusTarget = Pick<BrowserWindow, 'isDestroyed'> & {
+  webContents: Pick<BrowserWindow['webContents'], 'send'>;
+};
+type GetWindow = () => UpdateStatusTarget | null;
+
+// electron-updater makes requests through Chromium, whose network errors all start with `net::ERR_`.
+export const isNetworkError = (error: unknown): boolean =>
+  error instanceof Error && error.message.includes('net::ERR_');
+
+const ignoreHandledError = (): void => undefined;
 
 /** Forward an update event to the renderer, if a live window exists. */
 const emit = (getWindow: GetWindow, status: UpdateStatus): void => {
@@ -41,11 +51,16 @@ export const initUpdater = (getWindow: GetWindow): void => {
   autoUpdater.on('update-downloaded', (info) =>
     emit(getWindow, { state: 'downloaded', version: info.version }),
   );
-  autoUpdater.on('error', (error) =>
-    emit(getWindow, { state: 'error', message: error?.message ?? 'Update failed.' }),
-  );
+  autoUpdater.on('error', (error) => {
+    emit(getWindow, { state: 'error', message: error?.message ?? 'Update failed.' });
+    if (!isNetworkError(error)) reportError(error, { tags: { source: 'updater' } });
+  });
 
-  void autoUpdater.checkForUpdates();
+  // The 'error' listener handles failures; catching here just avoids unhandled rejections.
+  autoUpdater
+    .checkForUpdates()
+    .then((result) => result?.downloadPromise?.catch(ignoreHandledError))
+    .catch(ignoreHandledError);
 };
 
 /** Quit and install a downloaded update, restarting into the new version. */

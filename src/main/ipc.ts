@@ -269,6 +269,8 @@ const installOrUpdate = async (event: IpcMainInvokeEvent, modId: string): Promis
     packageDir: paths.packageDir,
     replaceSiblings,
     onProgress: (receivedBytes) => {
+      // Sending to a closed window throws, which would abort the install.
+      if (event.sender.isDestroyed()) return;
       const progress: DownloadProgress = { modId, receivedBytes, totalBytes: variant.size };
       event.sender.send(IpcChannels.downloadProgress, progress);
     },

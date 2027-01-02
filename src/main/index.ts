@@ -36,10 +36,8 @@ if (!app.isPackaged) {
   app.setPath('userData', join(app.getPath('appData'), 'findias-dev'));
 }
 
-// Initialize error reporting as early as possible, but only after userData is set
-// (Sentry caches scope/offline events there). No-op unless packaged or opted in
-// via VITE_FINDIAS_SENTRY_DEV=1. The renderer routes its events through this process.
-initTelemetry();
+// False when Findias is already running. Must come after the userData override above.
+const isPrimaryInstance = app.requestSingleInstanceLock();
 
 /** Dev-only window icon; packaged Windows builds use the exe's embedded icon. */
 const getWindowIconPath = (): string | undefined => {
@@ -113,19 +111,37 @@ const createWindow = (): void => {
   }
 };
 
-void app.whenReady().then(() => {
-  Menu.setApplicationMenu(buildAppMenu());
-  registerIpcHandlers();
-  createWindow();
+if (isPrimaryInstance) {
+  // Initialize error reporting as early as possible, but only after userData is set
+  // (Sentry caches scope/offline events there). No-op unless packaged or opted in
+  // via VITE_FINDIAS_SENTRY_DEV=1. The renderer routes its events through this process.
+  initTelemetry();
 
-  // Check the Findias releases feed once on launch (no-op in dev/unpackaged).
-  initUpdater(() => BrowserWindow.getAllWindows()[0] ?? null);
-
-  app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+  // Someone launched Findias again: bring this window to the front.
+  app.on('second-instance', () => {
+    const window = BrowserWindow.getAllWindows()[0];
+    if (!window) return;
+    if (window.isMinimized()) window.restore();
+    window.focus();
   });
-});
 
-app.on('window-all-closed', () => {
-  if (process.platform !== 'darwin') app.quit();
-});
+  void app.whenReady().then(() => {
+    Menu.setApplicationMenu(buildAppMenu());
+    registerIpcHandlers();
+    createWindow();
+
+    // Check the Findias releases feed once on launch (no-op in dev/unpackaged).
+    initUpdater(() => BrowserWindow.getAllWindows()[0] ?? null);
+
+    app.on('activate', () => {
+      if (BrowserWindow.getAllWindows().length === 0) createWindow();
+    });
+  });
+
+  app.on('window-all-closed', () => {
+    if (process.platform !== 'darwin') app.quit();
+  });
+} else {
+  // Findias is already running; it focuses its own window, so this copy just exits.
+  app.quit();
+}
